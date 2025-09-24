@@ -243,18 +243,20 @@ let
   mkAndroidStudioWrapper =
     {
       androidStudio,
-      androidSdk ? null,
+      androidenv ? null,
     }:
     runCommand drvName
       {
         startScript =
           let
-            hasAndroidSdk = androidSdk != null;
-            androidSdkRoot = lib.optionalString hasAndroidSdk "${androidSdk}/libexec/android-sdk";
+            hasAndroidenv = androidenv != null;
+            androidSdk = lib.optionalAttrs hasAndroidenv androidenv.androidPkgs.androidsdk;
+            androidSdkRoot = lib.optionalString hasAndroidenv "${androidenv.androidPkgs.sdkRoot}";
+            androidNdkRoot = lib.optionalString hasAndroidenv "${androidenv.androidPkgs.ndkRoot}";
           in
           ''
             #!${runtimeShell}
-            ${lib.optionalString hasAndroidSdk ''
+            ${lib.optionalString hasAndroidenv ''
               echo "=== nixpkgs Android Studio wrapper" >&2
 
               # Default ANDROID_SDK_ROOT to the packaged one, if not provided.
@@ -267,10 +269,7 @@ let
                 echo "  - ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >&2
 
                 # See if we can export ANDROID_NDK_ROOT too.
-                ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk-bundle"
-                if [ ! -d "$ANDROID_NDK_ROOT" ]; then
-                  ANDROID_NDK_ROOT="$(ls "$ANDROID_SDK_ROOT/ndk/"* 2>/dev/null | head -n1)"
-                fi
+                ANDROID_NDK_ROOT="${androidNdkRoot}"
 
                 if [ -d "$ANDROID_NDK_ROOT" ]; then
                   export ANDROID_NDK_ROOT
@@ -289,14 +288,20 @@ let
         allowSubstitutes = false;
         passthru =
           let
-            withSdk = androidSdk: mkAndroidStudioWrapper { inherit androidStudio androidSdk; };
+            withSdk = androidSdk: mkAndroidStudioWrapper {
+              inherit androidStudio;
+              androidenv = lib.optionalAttrs (androidenv != null && androidSdk != null) (
+                let androidPkgs = androidenv.androidPkgs // { androidsdk = androidSdk; };
+                in androidenv // lib.recurseIntoAttrs { inherit androidPkgs; }
+              );
+            };
           in
           {
             inherit version;
             unwrapped = androidStudio;
             full = withSdk androidenv.androidPkgs.androidsdk;
             inherit withSdk;
-            sdk = androidSdk;
+            sdk = androidenv.androidPkgs.androidsdk;
             updateScript = [
               ./update.sh
               "${channel}"
