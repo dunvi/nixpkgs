@@ -24,6 +24,7 @@ let
     "patchesInstructions"
   ];
   sortedPackages = builtins.sort (x: y: builtins.lessThan x.name y.name) packages;
+  sdkPath = "libexec/android-sdk";
 
   mkXmlAttrs =
     attrs: lib.concatStrings (lib.mapAttrsToList (name: value: " ${name}=\"${value}\"") attrs);
@@ -96,6 +97,7 @@ stdenv.mkDerivation (
     nativeBuildInputs = [ unzip ] ++ nativeBuildInputs;
     preferLocalBuild = true;
 
+
     unpackPhase = ''
       runHook preUnpack
       if [ -z "$src" ]; then
@@ -131,7 +133,7 @@ stdenv.mkDerivation (
         fi
         extractedZip="$PWD"
 
-        packageBaseDir=$out/libexec/android-sdk/${package.path}
+        packageBaseDir=$out/${sdkPath}/${package.path}
         mkdir -p $packageBaseDir
         cd $packageBaseDir
         cp -a $extractedZip/* .
@@ -153,7 +155,7 @@ stdenv.mkDerivation (
     dontPatchELF = true;
     dontAutoPatchelf = true;
 
-    inherit meta;
+    inherit meta sdkPath;
   }
   // extraParams
 )

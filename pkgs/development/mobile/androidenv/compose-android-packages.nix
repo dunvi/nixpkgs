@@ -138,6 +138,7 @@ in
   useGoogleTVAddOns ? false,
   includeExtras ? [ ],
   extraLicenses ? [ ],
+  includeLegacyTools ? false,
 }:
 
 let
@@ -631,143 +632,147 @@ lib.recurseIntoAttrs rec {
   # This derivation deploys the tools package and symlinks all the desired
   # plugins that we want to use. If the license isn't accepted, prints all the licenses
   # requested and throws.
-  androidsdk = callPackage ./cmdline-tools.nix {
-    inherit
-      deployAndroidPackage
-      os
-      arch
-      meta
-      ;
+  androidsdk = let
+    sdkpkg = callPackage ./cmdline-tools.nix {
+      inherit
+        deployAndroidPackage
+        os
+        arch
+        meta
+        ;
 
-    package = cmdline-tools-package;
+      package = cmdline-tools-package;
 
-    postInstall =
-      if !licenseAccepted then
-        throw ''
-          ${builtins.concatStringsSep "\n\n" (mkLicenseTexts licenseNames)}
+      postInstall =
+        if !licenseAccepted then
+          throw ''
+            ${builtins.concatStringsSep "\n\n" (mkLicenseTexts licenseNames)}
 
-          You must accept the following licenses:
-          ${lib.concatMapStringsSep "\n" (str: "  - ${str}") licenseNames}
+            You must accept the following licenses:
+            ${lib.concatMapStringsSep "\n" (str: "  - ${str}") licenseNames}
 
-          a)
-            by setting nixpkgs config option 'android_sdk.accept_license = true;'.
-          b)
-            by an environment variable for a single invocation of the nix tools.
-              $ export NIXPKGS_ACCEPT_ANDROID_SDK_LICENSE=1
-        ''
-      else
-        ''
-          # Symlink all requested plugins
-          ${linkPlugin {
-            name = "platform-tools";
-            plugin = platform-tools;
-          }}
-          ${linkPlugin {
-            name = "tools";
-            plugin = tools;
-            check = toolsVersion != null;
-          }}
-          ${linkPlugins {
-            name = "build-tools";
-            plugins = build-tools;
-          }}
-          ${linkPlugin {
-            name = "emulator";
-            plugin = emulator;
-            check = includeEmulator;
-          }}
-          ${linkPlugins {
-            name = "platforms";
-            plugins = platforms;
-          }}
-          ${linkPlatformPlugins {
-            name = "sources";
-            plugins = sources;
-            check = includeSources;
-          }}
-          ${linkPlugins {
-            name = "cmake";
-            plugins = cmake;
-            check = includeCmake;
-          }}
-          ${linkNdkPlugins {
-            name = "ndk-bundle";
-            rootName = "ndk";
-            plugins = ndk-bundles;
-            check = includeNDK;
-          }}
-          ${linkNdkPlugin {
-            name = "ndk-bundle";
-            plugin = ndk-bundle;
-            check = includeNDK;
-          }}
-          ${linkSystemImages {
-            images = system-images;
-            check = includeSystemImages;
-          }}
-          ${linkPlatformPlugins {
-            name = "add-ons";
-            plugins = google-apis;
-            check = useGoogleAPIs;
-          }}
-          ${linkPlatformPlugins {
-            name = "add-ons";
-            plugins = google-tv-addons;
-            check = useGoogleTVAddOns;
-          }}
+            a)
+             by setting nixpkgs config option 'android_sdk.accept_license = true;'.
+            b)
+              by an environment variable for a single invocation of the nix tools.
+                $ export NIXPKGS_ACCEPT_ANDROID_SDK_LICENSE=1
+          ''
+       else
+          ''
+            # Symlink all requested plugins
+            ${linkPlugin {
+              name = "platform-tools";
+              plugin = platform-tools;
+            }}
+            ${lib.optionalString includeLegacyTools (linkPlugin {
+              name = "tools";
+              plugin = tools;
+              check = toolsVersion != null;
+            })}
+            ${linkPlugins {
+              name = "build-tools";
+              plugins = build-tools;
+            }}
+            ${linkPlugin {
+              name = "emulator";
+              plugin = emulator;
+              check = includeEmulator;
+            }}
+            ${linkPlugins {
+              name = "platforms";
+              plugins = platforms;
+            }}
+            ${linkPlatformPlugins {
+              name = "sources";
+              plugins = sources;
+              check = includeSources;
+            }}
+            ${linkPlugins {
+              name = "cmake";
+              plugins = cmake;
+              check = includeCmake;
+            }}
+            ${linkNdkPlugins {
+              name = "ndk-bundle";
+              rootName = "ndk";
+              plugins = ndk-bundles;
+              check = includeNDK;
+            }}
+            ${lib.optionalString includeLegacyTools (linkNdkPlugin {
+              name = "ndk-bundle";
+              plugin = ndk-bundle;
+              check = includeNDK;
+            })}
+            ${linkSystemImages {
+              images = system-images;
+              check = includeSystemImages;
+            }}
+            ${linkPlatformPlugins {
+              name = "add-ons";
+              plugins = google-apis;
+              check = useGoogleAPIs;
+            }}
+            ${linkPlatformPlugins {
+              name = "add-ons";
+              plugins = google-tv-addons;
+              check = useGoogleTVAddOns;
+            }}
 
-          # Link extras
-          ${lib.concatMapStrings (
-            identifier:
-            let
-              package = allArchives.extras.${identifier};
-              path = package.path;
-              extras = callPackage ./extras.nix {
-                inherit
-                  deployAndroidPackage
-                  package
-                  os
-                  arch
-                  meta
-                  ;
-              };
-            in
-            ''
-              targetDir=$(dirname ${path})
-              mkdir -p $targetDir
-              ln -s ${extras}/libexec/android-sdk/${path} $targetDir
-            ''
-          ) includeExtras}
+            # Link extras
+            ${lib.concatMapStrings (
+              identifier:
+              let
+                package = allArchives.extras.${identifier};
+                path = package.path;
+                extras = callPackage ./extras.nix {
+                  inherit
+                    deployAndroidPackage
+                    package
+                    os
+                    arch
+                    meta
+                    ;
+                };
+              in
+              ''
+                targetDir=$(dirname ${path})
+                mkdir -p $targetDir
+                ln -s ${extras}/libexec/android-sdk/${path} $targetDir
+              ''
+            ) includeExtras}
 
-          # Expose common executables in bin/
-          mkdir -p $out/bin
+            # Expose common executables in bin/
+            mkdir -p $out/bin
 
-          for i in ${platform-tools}/bin/*; do
-              ln -s $i $out/bin
-          done
-
-          ${lib.optionalString (shouldLink includeEmulator [ emulator ]) ''
-            for i in ${emulator}/bin/*; do
+            for i in ${platform-tools}/bin/*; do
                 ln -s $i $out/bin
             done
-          ''}
 
-          find $ANDROID_SDK_ROOT/${cmdline-tools-package.path}/bin -type f -executable | while read i; do
-              ln -s $i $out/bin
-          done
+            ${lib.optionalString (shouldLink includeEmulator [ emulator ]) ''
+              for i in ${emulator}/bin/*; do
+                 ln -s $i $out/bin
+              done
+            ''}
 
-          # Write licenses
-          mkdir -p licenses
-          ${lib.concatMapStrings (
-            licenseName:
-            let
-              licenseHashes = builtins.concatStringsSep "\n" (mkLicenseHashes licenseName);
-              licenseHashFile = writeText "androidenv-${licenseName}" licenseHashes;
-            in
-            ''
-              ln -s ${licenseHashFile} licenses/${licenseName}
-            ''
-          ) licenseNames}
-        '';
-  };
+            find $ANDROID_SDK_ROOT/${cmdline-tools-package.path}/bin -type f -executable | while read i; do
+                ln -s $i $out/bin
+            done
+
+            # Write licenses
+            mkdir -p licenses
+            ${lib.concatMapStrings (
+              licenseName:
+              let
+                licenseHashes = builtins.concatStringsSep "\n" (mkLicenseHashes licenseName);
+                licenseHashFile = writeText "androidenv-${licenseName}" licenseHashes;
+              in
+              ''
+                ln -s ${licenseHashFile} licenses/${licenseName}
+              ''
+            ) licenseNames}
+          '';
+    };
+    sdkRoot = "${sdkpkg.outPath}/${sdkpkg.sdkPath}";
+    ndkRoot = lib.optionalString (ndk-bundle != null) "${sdkRoot}/ndk/${ndk-bundle.version}";
+  in sdkpkg // { inherit sdkRoot ndkRoot; };
 }
