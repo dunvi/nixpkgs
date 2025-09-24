@@ -251,8 +251,8 @@ let
           let
             hasAndroidenv = androidenv != null;
             androidSdk = lib.optionalAttrs hasAndroidenv androidenv.androidPkgs.androidsdk;
-            androidSdkRoot = lib.optionalString hasAndroidenv "${androidenv.androidPkgs.sdkRoot}";
-            androidNdkRoot = lib.optionalString hasAndroidenv "${androidenv.androidPkgs.ndkRoot}";
+            androidSdkRoot = lib.optionalString hasAndroidenv "${androidSdk.sdkRoot}";
+            androidNdkRoot = lib.optionalString hasAndroidenv "${androidSdk.ndkRoot}";
           in
           ''
             #!${runtimeShell}
@@ -290,10 +290,10 @@ let
           let
             withSdk = androidSdk: mkAndroidStudioWrapper {
               inherit androidStudio;
-              androidenv = lib.optionalAttrs (androidenv != null && androidSdk != null) (
-                let androidPkgs = androidenv.androidPkgs // { androidsdk = androidSdk; };
-                in androidenv // lib.recurseIntoAttrs { inherit androidPkgs; }
-              );
+              androidenv =
+                if (androidenv == null || androidSdk == null)
+                then null
+                else androidenv // lib.recurseIntoAttrs { inherit androidSdk; };
             };
           in
           {
