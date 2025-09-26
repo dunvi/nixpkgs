@@ -627,7 +627,7 @@ lib.recurseIntoAttrs rec {
 
   cmdline-tools-package = checkVersion allArchives.packages "cmdline-tools" (
     parseVersion repo "cmdline-tools" cmdLineToolsVersion
-  );
+  ) // lib.optionalAttrs (cmdLineToolsVersion == "latest") { path = "cmdline-tools/latest"; };
 
   # This derivation deploys the tools package and symlinks all the desired
   # plugins that we want to use. If the license isn't accepted, prints all the licenses

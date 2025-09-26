@@ -256,7 +256,7 @@ let
           in
           ''
             #!${runtimeShell}
-            ${lib.optionalString hasAndroidenv ''
+            ${if hasAndroidenv then ''
               echo "=== nixpkgs Android Studio wrapper" >&2
 
               # Default ANDROID_SDK_ROOT to the packaged one, if not provided.
@@ -280,6 +280,15 @@ let
               else
                 unset ANDROID_SDK_ROOT
                 unset ANDROID_HOME
+              fi
+            '' else ''
+              echo "=== nixpkgs Android Studio wrapper" >&2
+
+              # Default ANDROID_SDK_ROOT to the environment variable if it's set
+              if [ -v ANDROID_SDK_ROOT ]; then
+                export ANDROID_SDK_ROOT
+                export ANDROID_HOME="$ANDROID_SDK_ROOT"
+                echo "  - ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >&2
               fi
             ''}
             exec ${fhsEnv}/bin/${drvName}-fhs-env ${lib.getExe androidStudio} "$@"
